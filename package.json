@@ -1,0 +1,21 @@
+{
+  "name": "cipherpath-labs",
+  "version": "1.0.0",
+  "description": "CipherPath container lab infrastructure",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "build-image": "docker build -t cipherpath-challenge .",
+    "clean": "docker ps -a --filter name=cipherpath- -q | xargs -r docker rm -f"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "node-pty": "^1.0.0",
+    "uuid": "^9.0.0",
+    "ws": "^8.16.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

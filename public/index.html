@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CipherPath Lab — Linux CLI Navigation</title>
+
+<!-- xterm.js from CDN -->
+<link  rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.min.css">
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-web-links@0.9.0/lib/xterm-addon-web-links.min.js"></script>
+
+<style>
+:root {
+  --green:   #00ff88;
+  --cyan:    #00d4ff;
+  --red:     #ff3366;
+  --yellow:  #ffcc00;
+  --bg:      #050a0e;
+  --bg2:     #0a1520;
+  --surface: #111d2a;
+  --border:  rgba(0,255,136,.14);
+  --text:    #e0f0ff;
+  --muted:   #5a7a94;
+  --font-display: 'Courier New', monospace;
+  --font-mono:    'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  --font-body:    'Inter', -apple-system, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font-body); }
+
+/* ── Top bar ── */
+.topbar {
+  height: 48px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.25rem;
+  flex-shrink: 0;
+  gap: 1rem;
+}
+.topbar-logo { font-family: var(--font-display); font-size: .9rem; font-weight: 700; color: var(--green); letter-spacing: .1em; }
+.topbar-logo span { color: var(--cyan); }
+.topbar-mid { display: flex; align-items: center; gap: .75rem; }
+.level-badge { font-family: var(--font-mono); font-size: .6rem; letter-spacing: .12em; padding: .2rem .6rem; border: 1px solid rgba(0,212,255,.35); color: var(--cyan); background: rgba(0,212,255,.08); }
+.activity-name { font-size: .82rem; color: var(--text); font-weight: 500; }
+.topbar-right { display: flex; align-items: center; gap: 1rem; }
+#timer { font-family: var(--font-mono); font-size: .72rem; color: var(--muted); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.status-dot.connecting { background: var(--yellow); }
+.status-dot.error      { background: var(--red); }
+
+/* ── Main layout ── */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  height: calc(100vh - 48px);
+}
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .panel { display: none; } }
+
+/* ── Terminal pane ── */
+.terminal-pane {
+  display: flex;
+  flex-direction: column;
+  background: #050a0e;
+  overflow: hidden;
+}
+.terminal-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: #0d1c2b;
+  border-bottom: 1px solid rgba(0,255,136,.12);
+  flex-shrink: 0;
+}
+.term-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); }
+.terminal-titlebar .title { flex: 1; text-align: center; font-family: var(--font-mono); font-size: .68rem; color: var(--muted); letter-spacing: .06em; }
+#terminal { flex: 1; overflow: hidden; padding: 4px 8px; }
+
+/* ── Side panel ── */
+.panel {
+  background: var(--bg2);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.panel-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.ptab {
+  flex: 1;
+  padding: .6rem .5rem;
+  font-family: var(--font-mono);
+  font-size: .65rem;
+  letter-spacing: .08em;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all .15s;
+  text-align: center;
+}
+.ptab:hover { color: var(--text); }
+.ptab.active { color: var(--green); border-bottom-color: var(--green); }
+.panel-body { flex: 1; overflow-y: auto; padding: 0; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+/* ── Objectives ── */
+.obj-header { padding: 1rem 1.25rem .75rem; border-bottom: 1px solid var(--border); }
+.obj-level { font-family: var(--font-mono); font-size: .58rem; color: var(--cyan); letter-spacing: .15em; text-transform: uppercase; margin-bottom: .3rem; }
+.obj-title { font-size: .92rem; font-weight: 600; color: var(--text); }
+.obj-desc  { font-size: .78rem; color: var(--muted); margin-top: .3rem; line-height: 1.6; }
+.obj-list  { padding: .75rem 1.25rem; display: flex; flex-direction: column; gap: .6rem; }
+.obj-item  {
+  display: flex;
+  gap: .8rem;
+  padding: .85rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: all .2s;
+}
+.obj-item.complete { border-color: rgba(0,255,136,.35); background: rgba(0,255,136,.05); }
+.obj-check {
+  width: 18px; height: 18px; min-width: 18px;
+  border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-size: .7rem; font-family: var(--font-mono);
+  margin-top: 1px;
+  flex-shrink: 0;
+  transition: all .2s;
+}
+.obj-item.complete .obj-check { background: var(--green); border-color: var(--green); color: var(--bg); }
+.obj-info h4 { font-size: .8rem; font-weight: 600; color: var(--text); margin-bottom: .2rem; }
+.obj-info p  { font-size: .72rem; color: var(--muted); line-height: 1.5; }
+.obj-info code { font-family: var(--font-mono); font-size: .7rem; color: var(--green); background: rgba(0,255,136,.08); padding: .05rem .3rem; }
+.obj-item.complete .obj-info h4 { color: var(--muted); text-decoration: line-through; }
+.obj-bonus { margin: 0 1.25rem .75rem; padding: .75rem 1rem; border: 1px dashed rgba(255,204,0,.3); background: rgba(255,204,0,.04); }
+.obj-bonus h4 { font-family: var(--font-mono); font-size: .62rem; color: var(--yellow); letter-spacing: .1em; margin-bottom: .3rem; }
+.obj-bonus p  { font-size: .72rem; color: var(--muted); line-height: 1.5; }
+.progress-bar-wrap { margin: 0 1.25rem .5rem; }
+.progress-label { font-family: var(--font-mono); font-size: .6rem; color: var(--muted); margin-bottom: .3rem; display: flex; justify-content: space-between; }
+.progress-bar { height: 3px; background: rgba(255,255,255,.08); border-radius: 2px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--green); border-radius: 2px; transition: width .4s ease; width: 0; }
+
+/* ── Flag submission ── */
+.flag-area { padding: .75rem 1.25rem; border-top: 1px solid var(--border); flex-shrink: 0; }
+.flag-label { font-family: var(--font-mono); font-size: .58rem; color: var(--muted); letter-spacing: .1em; margin-bottom: .5rem; }
+.flag-input-row { display: flex; gap: .5rem; }
+.flag-input {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: .45rem .7rem;
+  outline: none;
+  transition: border-color .15s;
+}
+.flag-input::placeholder { color: var(--muted); }
+.flag-input:focus { border-color: var(--green); }
+.flag-submit {
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  letter-spacing: .08em;
+  padding: .45rem .9rem;
+  background: transparent;
+  border: 1px solid var(--green);
+  color: var(--green);
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.flag-submit:hover { background: var(--green); color: var(--bg); }
+#flag-feedback {
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  margin-top: .4rem;
+  min-height: 1.2em;
+  transition: opacity .2s;
+}
+#flag-feedback.ok  { color: var(--green); }
+#flag-feedback.err { color: var(--red); }
+#flag-feedback.dup { color: var(--yellow); }
+
+/* ── Hints tab ── */
+.hint-list { padding: .75rem 1.25rem; display: flex; flex-direction: column; gap: .6rem; }
+.hint-card { border: 1px solid var(--border); background: var(--surface); overflow: hidden; }
+.hint-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .65rem .85rem;
+  cursor: pointer;
+  transition: background .15s;
+  user-select: none;
+}
+.hint-header:hover { background: rgba(255,255,255,.04); }
+.hint-header-left { display: flex; align-items: center; gap: .6rem; }
+.hint-num { font-family: var(--font-mono); font-size: .6rem; color: var(--cyan); }
+.hint-title { font-size: .78rem; font-weight: 500; color: var(--text); }
+.hint-cost { font-family: var(--font-mono); font-size: .58rem; color: var(--yellow); }
+.hint-toggle { font-family: var(--font-mono); font-size: .65rem; color: var(--muted); }
+.hint-body { display: none; padding: .6rem .85rem .85rem; border-top: 1px solid var(--border); }
+.hint-body p { font-size: .78rem; color: var(--muted); line-height: 1.7; }
+.hint-body code { font-family: var(--font-mono); font-size: .72rem; color: var(--green); background: rgba(0,255,136,.08); padding: .05rem .3rem; }
+.hint-body.open { display: block; }
+
+/* ── Complete banner ── */
+.complete-banner {
+  display: none;
+  margin: 0 1.25rem .75rem;
+  padding: 1rem;
+  border: 1px solid rgba(0,255,136,.4);
+  background: rgba(0,255,136,.07);
+  text-align: center;
+}
+.complete-banner h3 { font-family: var(--font-mono); font-size: .8rem; color: var(--green); letter-spacing: .1em; margin-bottom: .4rem; }
+.complete-banner p  { font-size: .75rem; color: var(--muted); line-height: 1.6; }
+.complete-banner.show { display: block; }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <div class="topbar-logo">CIPHER<span>PATH</span></div>
+  <div class="topbar-mid">
+    <span class="level-badge">Level 2</span>
+    <span class="activity-name">Linux CLI Navigation</span>
+  </div>
+  <div class="topbar-right">
+    <span id="timer">--:--</span>
+    <div class="status-dot connecting" id="status-dot"></div>
+  </div>
+</div>
+
+<!-- Main layout -->
+<div class="layout">
+
+  <!-- Terminal pane -->
+  <div class="terminal-pane">
+    <div class="terminal-titlebar">
+      <div class="term-dot" style="background:#ff5f57"></div>
+      <div class="term-dot" style="background:#febc2e"></div>
+      <div class="term-dot" style="background:#28c840"></div>
+      <div class="title">student@kali — bash — CipherPath Lab</div>
+    </div>
+    <div id="terminal"></div>
+  </div>
+
+  <!-- Side panel -->
+  <div class="panel">
+    <div class="panel-tabs">
+      <button class="ptab active" onclick="showTab('objectives', this)">Objectives</button>
+      <button class="ptab"        onclick="showTab('hints', this)">Hints</button>
+    </div>
+
+    <!-- Objectives tab -->
+    <div class="panel-body" id="tab-objectives">
+      <div class="obj-header">
+        <div class="obj-level">// Level 2 · Practitioner</div>
+        <div class="obj-title">Linux CLI Navigation</div>
+        <div class="obj-desc">This is a real Kali Linux environment. Every command executes on a live system. Find all three flags hidden on this machine.</div>
+      </div>
+
+      <div class="progress-bar-wrap" style="margin-top:.75rem">
+        <div class="progress-label">
+          <span id="prog-text">0 / 3 flags captured</span>
+          <span id="prog-pct">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="prog-fill"></div></div>
+      </div>
+
+      <div class="complete-banner" id="complete-banner">
+        <h3>// All flags captured!</h3>
+        <p>Excellent work. You've demonstrated real Linux CLI skills in a live environment.<br>The next level is now unlocked.</p>
+      </div>
+
+      <div class="obj-list">
+        <div class="obj-item" id="obj-flag1">
+          <div class="obj-check" id="chk-flag1"></div>
+          <div class="obj-info">
+            <h4>Objective 1 — Hidden files</h4>
+            <p>Linux hides files and dirs starting with a dot. Find the flag hidden in your home directory.</p>
+            <p style="margin-top:.4rem">Start: <code>ls -la ~</code></p>
+          </div>
+        </div>
+
+        <div class="obj-item" id="obj-flag2">
+          <div class="obj-check" id="chk-flag2"></div>
+          <div class="obj-info">
+            <h4>Objective 2 — Log analysis</h4>
+            <p>A flag is buried inside the system auth log. Use grep or cat to find it.</p>
+            <p style="margin-top:.4rem">Start: <code>cat /var/log/auth.log</code></p>
+          </div>
+        </div>
+
+        <div class="obj-item" id="obj-flag3">
+          <div class="obj-check" id="chk-flag3"></div>
+          <div class="obj-info">
+            <h4>Objective 3 — SUID binaries</h4>
+            <p>Find the SUID-configured executable on this system and run it to get the flag.</p>
+            <p style="margin-top:.4rem">Start: <code>find / -perm -4000 -type f 2>/dev/null</code></p>
+          </div>
+        </div>
+
+        <div class="obj-bonus" id="obj-bonus">
+          <h4>// BONUS OBJECTIVE</h4>
+          <p>You have limited sudo access. Try to read <code>/root/root-secret.txt</code> using it.</p>
+        </div>
+      </div>
+
+      <!-- Flag submission -->
+      <div class="flag-area">
+        <div class="flag-label">// Submit a flag</div>
+        <div class="flag-input-row">
+          <input
+            id="flag-input"
+            class="flag-input"
+            type="text"
+            placeholder="CIPHERPATH{...}"
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <button class="flag-submit" onclick="submitFlag()">Submit</button>
+        </div>
+        <div id="flag-feedback"></div>
+      </div>
+    </div>
+
+    <!-- Hints tab -->
+    <div class="panel-body" id="tab-hints" style="display:none">
+      <div class="hint-list">
+
+        <div class="hint-card">
+          <div class="hint-header" onclick="toggleHint(this)">
+            <div class="hint-header-left">
+              <span class="hint-num">HINT 01</span>
+              <span class="hint-title">Finding hidden files</span>
+            </div>
+            <span class="hint-toggle">▼</span>
+          </div>
+          <div class="hint-body">
+            <p>The <code>ls</code> command by default hides files and directories whose names start with a dot. The <code>-a</code> flag shows all files, and <code>-l</code> shows permissions. Combine them: <code>ls -la</code> or <code>ls -la ~</code> to list your home directory including hidden items. Look for a directory starting with a dot, then <code>cd</code> into it and <code>cat</code> any files you find.</p>
+          </div>
+        </div>
+
+        <div class="hint-card">
+          <div class="hint-header" onclick="toggleHint(this)">
+            <div class="hint-header-left">
+              <span class="hint-num">HINT 02</span>
+              <span class="hint-title">Searching log files</span>
+            </div>
+            <span class="hint-toggle">▼</span>
+          </div>
+          <div class="hint-body">
+            <p>Log files can be very long. Rather than reading the whole file, use <code>grep</code> to search for a pattern. The flag format is <code>CIPHERPATH{...}</code> so you could run:<br><br><code>grep "CIPHERPATH" /var/log/auth.log</code><br><br>Or just <code>cat</code> the whole file and scroll — it's not that long in this lab.</p>
+          </div>
+        </div>
+
+        <div class="hint-card">
+          <div class="hint-header" onclick="toggleHint(this)">
+            <div class="hint-header-left">
+              <span class="hint-num">HINT 03</span>
+              <span class="hint-title">SUID binary explained</span>
+            </div>
+            <span class="hint-toggle">▼</span>
+          </div>
+          <div class="hint-body">
+            <p>SUID (Set User ID) is a special permission bit. When set on an executable, it runs as its owner (often root) regardless of who executes it. Find SUID files with:<br><br><code>find / -perm -4000 -type f 2>/dev/null</code><br><br>The <code>2&gt;/dev/null</code> discards permission errors on directories you can't read. Once you find the binary, just run it — the flag will print automatically.</p>
+          </div>
+        </div>
+
+        <div class="hint-card">
+          <div class="hint-header" onclick="toggleHint(this)">
+            <div class="hint-header-left">
+              <span class="hint-num">HINT 04</span>
+              <span class="hint-title">Bonus: using sudo</span>
+            </div>
+            <span class="hint-toggle">▼</span>
+          </div>
+          <div class="hint-body">
+            <p>Your account has a very specific sudo rule that lets you run <code>cat</code> on one particular file as root — without a password. Try:<br><br><code>sudo cat /root/root-secret.txt</code><br><br>This works because of a line in <code>/etc/sudoers</code>. In real security work, misconfigured sudo rules are one of the most common privilege escalation vectors.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── xterm.js setup ──────────────────────────────────────────────────────────
+const term = new Terminal({
+  fontFamily:      '"JetBrains Mono","Fira Code","Cascadia Code","Consolas",monospace',
+  fontSize:        13,
+  lineHeight:      1.2,
+  cursorBlink:     true,
+  cursorStyle:     'block',
+  allowProposedApi: true,
+  theme: {
+    background:    '#050a0e',
+    foreground:    '#e0f0ff',
+    cursor:        '#00ff88',
+    cursorAccent:  '#050a0e',
+    black:         '#050a0e',
+    red:           '#ff3366',
+    green:         '#00ff88',
+    yellow:        '#ffcc00',
+    blue:          '#00d4ff',
+    magenta:       '#c792ea',
+    cyan:          '#00d4ff',
+    white:         '#e0f0ff',
+    brightBlack:   '#4a6a80',
+    brightRed:     '#ff5580',
+    brightGreen:   '#00ff88',
+    brightYellow:  '#ffcc00',
+    brightBlue:    '#00d4ff',
+    brightMagenta: '#c792ea',
+    brightCyan:    '#89ddff',
+    brightWhite:   '#ffffff',
+  },
+});
+
+const fitAddon = new FitAddon.FitAddon();
+term.loadAddon(fitAddon);
+term.loadAddon(new WebLinksAddon.WebLinksAddon());
+term.open(document.getElementById('terminal'));
+fitAddon.fit();
+
+window.addEventListener('resize', () => fitAddon.fit());
+
+// ── WebSocket connection ─────────────────────────────────────────────────────
+const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+const ws      = new WebSocket(`${wsProto}//${location.host}`);
+
+const statusDot = document.getElementById('status-dot');
+let sessionId   = null;
+let startTime   = null;
+let timerInterval = null;
+
+function setStatus(state) {
+  statusDot.className = 'status-dot ' + (state === 'connected' ? '' : state);
+}
+
+ws.onopen = () => {
+  setStatus('connecting');
+  term.write('\r\n  \x1b[32mConnecting to lab environment...\x1b[0m\r\n\r\n');
+};
+
+ws.onmessage = (event) => {
+  const msg = JSON.parse(event.data);
+
+  switch (msg.type) {
+
+    case 'session':
+      sessionId = msg.sessionId;
+      setStatus('connected');
+      startTime = Date.now();
+      startTimer();
+      break;
+
+    case 'output':
+      term.write(msg.data);
+      break;
+
+    case 'exit':
+      term.write(msg.message);
+      setStatus('error');
+      break;
+
+    case 'timeout':
+      term.write(msg.message);
+      setStatus('error');
+      break;
+
+    case 'error':
+      term.write(`\r\n  \x1b[31m${msg.message}\x1b[0m\r\n\r\n`);
+      setStatus('error');
+      break;
+
+    case 'flag-result':
+      handleFlagResult(msg);
+      break;
+
+    case 'pong':
+      break;
+  }
+};
+
+ws.onclose = () => {
+  setStatus('error');
+  if (timerInterval) clearInterval(timerInterval);
+  term.write('\r\n\r\n  \x1b[33m[Disconnected from lab]\x1b[0m\r\n');
+};
+
+ws.onerror = () => {
+  term.write('\r\n  \x1b[31mConnection error — is the server running?\x1b[0m\r\n');
+};
+
+// ── Terminal I/O ─────────────────────────────────────────────────────────────
+term.onData((data) => {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'input', data }));
+  }
+});
+
+// Send terminal resize events to the server
+term.onResize(({ cols, rows }) => {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+  }
+});
+
+// Keepalive ping every 30s
+setInterval(() => {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'ping' }));
+  }
+}, 30000);
+
+// ── Timer ────────────────────────────────────────────────────────────────────
+function startTimer() {
+  const timerEl = document.getElementById('timer');
+  timerInterval = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - startTime) / 1000);
+    const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+    const s = String(elapsed % 60).padStart(2, '0');
+    timerEl.textContent = `${m}:${s}`;
+  }, 1000);
+}
+
+// ── Flag submission ──────────────────────────────────────────────────────────
+function submitFlag() {
+  const input    = document.getElementById('flag-input');
+  const feedback = document.getElementById('flag-feedback');
+  const flag     = input.value.trim();
+
+  if (!flag) return;
+  if (!flag.startsWith('CIPHERPATH{')) {
+    feedback.textContent = 'Flags start with CIPHERPATH{...}';
+    feedback.className = 'err';
+    return;
+  }
+
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'flag', flag }));
+    feedback.textContent = 'Checking...';
+    feedback.className = '';
+  }
+}
+
+document.getElementById('flag-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') submitFlag();
+});
+
+// Map flag keys to objective elements
+const FLAG_MAP = {
+  flag1: { obj: 'obj-flag1', chk: 'chk-flag1' },
+  flag2: { obj: 'obj-flag2', chk: 'chk-flag2' },
+  flag3: { obj: 'obj-flag3', chk: 'chk-flag3' },
+  bonus: { obj: 'obj-bonus', chk: null },
+};
+
+let capturedCount = 0;
+const TOTAL_FLAGS = 3; // not counting bonus
+
+function handleFlagResult(msg) {
+  const input    = document.getElementById('flag-input');
+  const feedback = document.getElementById('flag-feedback');
+
+  if (!msg.correct) {
+    feedback.textContent = 'Incorrect flag — keep looking!';
+    feedback.className   = 'err';
+    return;
+  }
+
+  if (msg.duplicate) {
+    feedback.textContent = 'Already captured — nice try though!';
+    feedback.className   = 'dup';
+    return;
+  }
+
+  // Mark objective complete
+  const mapping = FLAG_MAP[msg.key];
+  if (mapping) {
+    document.getElementById(mapping.obj)?.classList.add('complete');
+    const chk = mapping.chk ? document.getElementById(mapping.chk) : null;
+    if (chk) chk.textContent = '✓';
+  }
+
+  // Update progress (bonus doesn't count toward main progress)
+  if (msg.key !== 'bonus') {
+    capturedCount++;
+    const pct = Math.round((capturedCount / TOTAL_FLAGS) * 100);
+    document.getElementById('prog-fill').style.width  = pct + '%';
+    document.getElementById('prog-text').textContent  = `${capturedCount} / ${TOTAL_FLAGS} flags captured`;
+    document.getElementById('prog-pct').textContent   = pct + '%';
+  }
+
+  feedback.textContent = msg.key === 'bonus'
+    ? '★ Bonus flag captured!'
+    : `Flag ${capturedCount} of ${TOTAL_FLAGS} captured!`;
+  feedback.className = 'ok';
+  input.value = '';
+
+  if (msg.complete) {
+    document.getElementById('complete-banner').classList.add('show');
+  }
+}
+
+// ── Panel tabs ───────────────────────────────────────────────────────────────
+function showTab(name, btn) {
+  document.querySelectorAll('.panel-body').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.ptab').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + name).style.display = 'block';
+  btn.classList.add('active');
+}
+
+// ── Hints ────────────────────────────────────────────────────────────────────
+function toggleHint(header) {
+  const body   = header.nextElementSibling;
+  const toggle = header.querySelector('.hint-toggle');
+  const open   = body.classList.toggle('open');
+  toggle.textContent = open ? '▲' : '▼';
+}
+</script>
+</body>
+</html>

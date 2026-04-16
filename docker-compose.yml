@@ -1,0 +1,49 @@
+version: '3.9'
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  CipherPath Lab Stack
+#
+#  Services:
+#    server  — Node.js WebSocket bridge (manages containers + serves frontend)
+#
+#  The server needs access to the Docker socket so it can start/stop
+#  student containers. This is the "Docker-outside-Docker" pattern —
+#  safer than Docker-in-Docker because we're using the host daemon.
+#
+#  Run:
+#    docker compose up --build
+#
+#  Then visit: http://localhost:3000
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server   # separate server Dockerfile below
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount Docker socket so the server can manage containers
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      PORT:           3000
+      DOCKER_IMAGE:   cipherpath-challenge
+      MAX_SESSIONS:   20
+      SESSION_TTL_MS: 2700000          # 45 minutes
+      NODE_ENV:       production
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  NOTE: The challenge image (cipherpath-challenge) must be built separately:
+#    docker build -t cipherpath-challenge .
+#
+#  The server image is built from Dockerfile.server (created below by README).
+#  You only need Docker Compose if you want containerised deployment.
+#  For local development, just run: node server.js
+# ─────────────────────────────────────────────────────────────────────────────

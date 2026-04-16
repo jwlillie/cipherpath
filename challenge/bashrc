@@ -1,0 +1,22 @@
+# Force prompt — always set regardless of how bash starts
+export PS1='\[\033[01;32m\]student@kali\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+export TERM=xterm-256color
+export HOME=/home/student
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Useful aliases
+alias ll='ls -la'
+alias la='ls -A'
+alias grep='grep --color=auto'
+alias ..='cd ..'
+
+# History
+HISTSIZE=1000
+HISTCONTROL=ignoredups
+
+# Suppress Kali developer message
+touch ~/.hushlogin 2>/dev/null
+
+echo ""
+echo "  Session active — type 'cat mission.txt' to see your objectives."
+echo ""

@@ -1,0 +1,50 @@
+╔══════════════════════════════════════════════════════════════════╗
+║  MISSION: Linux CLI Navigation                    Level 2 · Lab  ║
+╚══════════════════════════════════════════════════════════════════╝
+
+Your mission is to find three hidden flags on this system.
+Each flag looks like:  CIPHERPATH{...}
+
+Submit each flag in the panel on the right side of your screen.
+
+──────────────────────────────────────────────────────────────────
+OBJECTIVE 1 — Hidden files
+
+  Linux hides files and directories whose names start with a dot.
+  The ls command won't show them unless you use the -a flag.
+
+  Run this:   ls -la
+  Then look for a directory starting with a dot, cd into it,
+  and cat any files you find inside.
+
+──────────────────────────────────────────────────────────────────
+OBJECTIVE 2 — Log analysis
+
+  System events are recorded in log files under /var/log/.
+  Security teams search them with grep when something looks wrong.
+
+  Run this:   grep CIPHERPATH /var/log/auth.log
+
+──────────────────────────────────────────────────────────────────
+OBJECTIVE 3 — SUID binaries
+
+  Some executables are configured to run as root regardless
+  of who runs them. This is called SUID. Attackers look for
+  these because they can be a path to privilege escalation.
+
+  Step 1 — find SUID binaries:
+    find / -perm -4000 -type f 2>/dev/null
+
+  Step 2 — look for anything unusual in the results.
+    Normal systems have binaries like su, sudo, passwd.
+    Look for anything that doesn't belong — then run it.
+
+──────────────────────────────────────────────────────────────────
+BONUS — Root files
+
+  Your account has a specific sudo rule that lets you read
+  one file as root without a password. Try:
+
+    sudo cat /root/root-secret.txt
+
+══════════════════════════════════════════════════════════════════
